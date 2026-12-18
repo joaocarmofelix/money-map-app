@@ -410,3 +410,41 @@ describe('own transfers', () => {
     expect(isOwnTransfer('TRF P/ MARIA EDUARDA CARMO FELIX', ['JOÃO FÉLIX'])).toBe(false);
   });
 });
+
+import { yearWrapUp } from '../src/lib/stats';
+describe('year wrap-up', () => {
+  const cx = indexCategories(DEFAULT_CATEGORIES);
+  const mk = (over: Partial<Tx>): Tx => ({ key: Math.random().toString(), account: 'mil', date: '2026-03-05', amount: -10, description: 'loja', kind: 'expense', categoryId: 'super', source: 'import', ...over });
+  it('is empty for a year without movements', () => {
+    expect(yearWrapUp([mk({ date: '2025-03-05' })], '2026', cx)).toBeNull();
+  });
+  it('summarises the year', () => {
+    const txs: Tx[] = [
+      mk({ date: '2026-01-10', amount: 2000, kind: 'income', categoryId: 'salario', description: 'Salario' }),
+      mk({ date: '2026-01-12', amount: -100, description: 'Pequeno' }),
+      mk({ date: '2026-02-12', amount: -900, description: 'Grande', categoryId: 'super' }),
+      mk({ date: '2026-02-15', amount: 300, account: 'mil-apparte', kind: 'transfer', pot: 'Stocks', description: 'Apparte - Stocks' }),
+      mk({ date: '2025-02-12', amount: -500, description: 'Ano antigo' }),
+    ];
+    const w = yearWrapUp(txs, '2026', cx)!;
+    expect(w.months).toBe(2);
+    expect(w.income).toBe(2000);
+    expect(w.spent).toBe(1000);
+    expect(w.saved).toBe(300);
+    expect(w.worst.ym).toBe('2026-02');
+    expect(w.best.ym).toBe('2026-02');
+    expect(w.biggest?.description).toBe('Grande');
+    expect(w.biggest?.amount).toBe(900);
+    expect(w.vsPrev).toEqual({ prevSpent: 500, diffPct: 100 });
+  });
+});
+
+describe('account filter on movements', () => {
+  it('cash view includes cash-flagged movements from the main account', () => {
+    const cashView = (t: Tx) => (t.account === 'cash' || !!t.cash);
+    const a: Tx = { key: 'a', account: 'cash', date: '2026-10-01', amount: -12, description: 'Feira', kind: 'expense', source: 'manual' };
+    const b: Tx = { key: 'b', account: 'mil', date: '2026-10-02', amount: -50, description: 'Levantamento', kind: 'transfer', cash: true, source: 'import' };
+    const c: Tx = { key: 'c', account: 'mil', date: '2026-10-03', amount: -20, description: 'Multibanco', kind: 'expense', source: 'import' };
+    expect([a, b, c].filter(cashView).map((t) => t.key)).toEqual(['a', 'b']);
+  });
+});

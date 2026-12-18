@@ -335,3 +335,75 @@ export function applySalaryShift(all: Tx[], settings: Settings, cx: CatIndex): T
       : t,
   );
 }
+
+/**
+ * The year in review: totals, the best and worst month, the category that took the most, the biggest
+ * single expense, budget discipline and the comparison with the year before. Null when the year has no data.
+ */
+export function yearWrapUp(all: Tx[], year: string, cx: CatIndex) {
+  const yearOf = (ym: string) => ym.slice(0, 4);
+  const monthsWithData = (y: string) => {
+    const set = new Set<string>();
+    for (const t of all) if (yearOf(monthOf(t)) === y) set.add(monthOf(t));
+    return [...set].sort();
+  };
+  const months = monthsWithData(year);
+  if (!months.length) return null;
+
+  const per = months.map((ym) => ({ ym, ...monthStats(all, ym, cx) }));
+  const income = per.reduce((a, m) => a + m.income, 0);
+  const spent = per.reduce((a, m) => a + m.spent, 0);
+  const saved = per.reduce((a, m) => a + m.toPots + m.toInvest, 0);
+
+  // Best month: the one where you put the most aside. Worst: the one where you spent the most.
+  const byBest = [...per].sort((a, b) => b.toPots + b.toInvest - (a.toPots + a.toInvest))[0];
+  const byWorst = [...per].sort((a, b) => b.spent - a.spent)[0];
+
+  // Category that weighed the most over the year (top-level, excluding uncategorised).
+  const roots = new Map<string, number>();
+  for (const m of per) for (const r of m.byRoot) if (r.id !== '_none') roots.set(r.id, (roots.get(r.id) ?? 0) + r.total);
+  const topRoot = [...roots.entries()].sort((a, b) => b[1] - a[1])[0];
+
+  // Biggest single expense (not transfers, not income).
+  let biggest: Tx | null = null;
+  for (const t of all) {
+    if (yearOf(monthOf(t)) !== year || t.kind !== 'expense' || t.amount >= 0) continue;
+    if (!biggest || t.amount < biggest.amount) biggest = t;
+  }
+
+  // Budgets: months in which a category with a limit went over it.
+  let budgetMonths = 0;
+  let budgetChecks = 0;
+  for (const m of per) {
+    for (const r of m.byRoot) {
+      const c = cx.byId.get(r.id);
+      if (!c?.budget) continue;
+      budgetChecks++;
+      if (r.total > c.budget) budgetMonths++;
+    }
+  }
+
+  // Comparison with the previous year, same months only if both have data.
+  const prevYear = String(Number(year) - 1);
+  const prevMonths = monthsWithData(prevYear);
+  let vsPrev: { prevSpent: number; diffPct: number } | null = null;
+  if (prevMonths.length) {
+    const prevSpent = prevMonths.reduce((a, ym) => a + monthStats(all, ym, cx).spent, 0);
+    if (prevSpent > 0) vsPrev = { prevSpent, diffPct: Math.round(((spent - prevSpent) / prevSpent) * 100) };
+  }
+
+  return {
+    year,
+    months: months.length,
+    income,
+    spent,
+    saved,
+    rate: income > 0 ? Math.round((saved / income) * 100) : null,
+    best: { ym: byBest.ym, saved: byBest.toPots + byBest.toInvest },
+    worst: { ym: byWorst.ym, spent: byWorst.spent },
+    topCategory: topRoot ? { id: topRoot[0], total: topRoot[1], share: spent > 0 ? Math.round((topRoot[1] / spent) * 100) : 0 } : null,
+    biggest: biggest ? { description: biggest.description, amount: -biggest.amount, date: biggest.date } : null,
+    budgets: budgetChecks ? { overMonths: budgetMonths, checks: budgetChecks } : null,
+    vsPrev,
+  };
+}

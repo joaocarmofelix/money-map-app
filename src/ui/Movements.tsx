@@ -6,6 +6,7 @@ import { fmt } from '../lib/text';
 import { MonthPicker, Sheet, TxRow, useCats } from './kit';
 import { Icon } from './icons';
 import { CatGrid } from './CatGrid';
+import { ACCOUNTS } from '../lib/categories';
 
 const FILTERS = [
   { id: 'all', label: 'Todos' },
@@ -47,6 +48,7 @@ export function Movements({
   const cx = useCats();
   const [q, setQ] = useState('');
   const [tag, setTag] = useState<string | null>(null);
+  const [acct, setAcct] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const [shown, setShown] = useState(PAGE);
   const tags = useMemo(() => [...new Set(txs.flatMap((t) => t.tags ?? []))].sort(), [txs]);
@@ -72,13 +74,14 @@ export function Movements({
       })
       .filter(inCat)
       .filter((t) => !tag || t.tags?.includes(tag))
+      .filter((t) => !acct || (acct === 'cash' ? t.account === 'cash' || !!t.cash : t.account === acct))
       .filter((t) => !q || `${t.description} ${t.note ?? ''}`.toLowerCase().includes(q.toLowerCase()))
       .sort((a, b) => b.date.localeCompare(a.date) || (b.id ?? 0) - (a.id ?? 0));
     const m = new Map<string, Tx[]>();
     for (const t of list) m.set(t.date, [...(m.get(t.date) ?? []), t]);
     return [...m.entries()];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [txs, month, filter, q, cats, cx, tag, all]);
+  }, [txs, month, filter, q, cats, cx, tag, all, acct]);
   const thisYear = new Date().getFullYear().toString();
   const sum = days.flatMap(([, l]) => l).filter((t) => t.kind !== 'transfer').reduce((a, t) => a + t.amount, 0);
 
@@ -120,6 +123,16 @@ export function Movements({
           {FILTERS.map((f) => (
             <button key={f.id} className="chip" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
               {f.label}
+            </button>
+          ))}
+        </div>
+        <div className="chips" role="toolbar" aria-label="Filtrar por conta">
+          <button className="chip" aria-pressed={acct === null} onClick={() => setAcct(null)}>
+            Todas as contas
+          </button>
+          {ACCOUNTS.map((a) => (
+            <button key={a.id} className="chip" aria-pressed={acct === a.id} onClick={() => setAcct(acct === a.id ? null : a.id)}>
+              {a.name}
             </button>
           ))}
         </div>

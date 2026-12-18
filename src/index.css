@@ -614,3 +614,9 @@ button:active:not(:disabled), label.drop:active { transform: scale(.97); }
 
 /* Category icon next to a name + bar + figures: centred on the whole row, not just the name. */
 .budget > .cat-ico, .goal-card > .cat-ico { grid-row: 1 / span 3; align-self: center; }
+
+/* Year wrap-up */
+.wrap-card .wrap-hero { font-size: 2rem; font-weight: 700; margin: 0 0 4px; color: var(--good); }
+.wrap-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 10px; }
+.wrap-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 0.95rem; }
+.wrap-list li strong { text-align: right; }

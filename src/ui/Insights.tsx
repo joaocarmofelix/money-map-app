@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { Category, Tx } from '../lib/types';
-import { budgetStatus, extraordinaryTotals, history, monthStats } from '../lib/stats';
+import { budgetStatus, extraordinaryTotals, history, monthStats, yearWrapUp } from '../lib/stats';
 import { db, getSettings } from '../lib/db';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { MONTHS, fmt, today } from '../lib/text';
@@ -374,6 +374,7 @@ function YearView({ txs, year, onMonth, onCategory }: { txs: Tx[]; year: string;
   const withData = months.filter((m) => m.hasData);
   const tot = withData.reduce((a, m) => ({ income: a.income + m.income, spent: a.spent + m.spent, saved: a.saved + m.saved }), { income: 0, spent: 0, saved: 0 });
   const rate = tot.income > 0 ? Math.round((tot.saved / tot.income) * 100) : null;
+  const wrap = useMemo(() => yearWrapUp(txs, year, cx), [txs, year, cx]);
 
   // Spending per top-level category over the year.
   const byRoot = useMemo(() => {
@@ -412,6 +413,7 @@ function YearView({ txs, year, onMonth, onCategory }: { txs: Tx[]; year: string;
   const n = withData.length;
   return (
     <div className="stack">
+      {wrap && <YearWrap w={wrap} topName={wrap.topCategory ? cx.byId.get(wrap.topCategory.id)?.name : undefined} />}
       <Arranged
         page="year"
         blocks={{
@@ -512,6 +514,44 @@ function YearView({ txs, year, onMonth, onCategory }: { txs: Tx[]; year: string;
       />
       <OrganizeLink page="year" />
     </div>
+  );
+}
+
+const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} de ${ym.slice(0, 4)}`;
+const dayLabel = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+/** The end-of-year wrap-up: what you kept, where it went, and how the year compares. Every line is computed from your movements. */
+function YearWrap({ w, topName }: { w: NonNullable<ReturnType<typeof yearWrapUp>>; topName?: string }) {
+  const rows: { label: string; value: string }[] = [];
+  if (w.best.saved > 0) rows.push({ label: 'Mês em que mais pôs de lado', value: `${monthLabel(w.best.ym)} · ${fmt(w.best.saved)}` });
+  rows.push({ label: 'Mês mais caro', value: `${monthLabel(w.worst.ym)} · ${fmt(w.worst.spent)}` });
+  if (w.topCategory && topName) rows.push({ label: 'Onde mais foi o dinheiro', value: `${topName} · ${fmt(w.topCategory.total)} (${w.topCategory.share}%)` });
+  if (w.biggest) rows.push({ label: 'Maior gasto', value: `${w.biggest.description} · ${fmt(w.biggest.amount)} em ${dayLabel(w.biggest.date)}` });
+  if (w.budgets) rows.push({ label: 'Orçamentos estourados', value: `${w.budgets.overMonths} de ${w.budgets.checks} vezes (categoria × mês)` });
+  if (w.vsPrev && w.vsPrev.diffPct !== 0) rows.push({ label: `Face a ${Number(w.year) - 1}`, value: `gastaste ${Math.abs(w.vsPrev.diffPct)}% ${w.vsPrev.diffPct > 0 ? 'mais' : 'menos'}` });
+  return (
+    <section className="card wrap-card">
+      <div className="card-head">
+        <h2>Retrospetiva {w.year}</h2>
+        <span className="small muted">{w.months} {w.months === 1 ? 'mês' : 'meses'}</span>
+      </div>
+      <p className="small muted" style={{ margin: '0 0 4px' }}>Poupaste</p>
+      <p className="wrap-hero num">
+        {fmt(w.saved)}
+        {w.rate !== null && <span className="small muted"> · {w.rate}% do que entrou</span>}
+      </p>
+      <p className="small muted" style={{ margin: '0 0 8px' }}>
+        Entrou {fmt(w.income)} e saiu {fmt(w.spent)}.
+      </p>
+      <ul className="wrap-list">
+        {rows.map((r) => (
+          <li key={r.label}>
+            <span className="muted">{r.label}</span>
+            <strong className="num">{r.value}</strong>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
